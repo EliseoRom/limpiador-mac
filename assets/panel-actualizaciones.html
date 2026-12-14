@@ -1,0 +1,64 @@
+<h2 class="sr-only">Actualizaciones disponibles para las apps de la Mac, con casillas para elegir cuáles instalar.</h2>
+<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:12px;margin:0 0 1.25rem;padding-top:.5rem">
+  <div style="background:var(--bg-neutral);border-radius:var(--radius);padding:1rem"><div style="font-size:13px;color:var(--text-secondary)">Pendientes</div><div id="k-tot" style="font-size:24px;font-weight:500">–</div></div>
+  <div style="background:var(--bg-neutral);border-radius:var(--radius);padding:1rem"><div style="font-size:13px;color:var(--text-secondary)">Recomendadas</div><div id="k-rec" style="font-size:24px;font-weight:500">–</div></div>
+  <div style="background:var(--bg-neutral);border-radius:var(--radius);padding:1rem"><div style="font-size:13px;color:var(--text-secondary)">Revisar antes</div><div id="k-rev" style="font-size:24px;font-weight:500">–</div></div>
+  <div style="background:var(--bg-neutral);border-radius:var(--radius);padding:1rem"><div style="font-size:13px;color:var(--text-secondary)">Se actualizan solas</div><div id="k-sol" style="font-size:24px;font-weight:500">–</div></div>
+</div>
+<div id="grupos"></div>
+<div id="solas" style="font-size:12px;color:var(--text-secondary);margin:.75rem 0 1rem;line-height:1.6"></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <button id="b-sel">Actualizar las marcadas ↗</button>
+  <button id="b-rec">Solo las recomendadas ↗</button>
+  <button id="b-nada">Ninguna por ahora ↗</button>
+  <span id="info" style="font-size:13px;color:var(--text-secondary)"></span>
+</div>
+<script>
+const D = __ACTUALIZACIONES__;
+const el = (t, s, txt) => { const e = document.createElement(t); if (s) e.style.cssText = s; if (txt != null) e.textContent = txt; return e; };
+const $ = id => document.getElementById(id);
+const L = D.actualizaciones || [];
+$('k-tot').textContent = L.length;
+$('k-rec').textContent = L.filter(u => u.clase === 'RECOMENDADA').length;
+$('k-rev').textContent = L.filter(u => u.clase === 'REVISAR').length;
+$('k-sol').textContent = (D.solas || []).length;
+const ORDEN = ['macOS', 'App Store', 'Homebrew (app)', 'App (actualizador propio)', 'Homebrew'];
+const TIT = { 'macOS': 'macOS (se instala desde Ajustes)', 'App Store': 'App Store', 'Homebrew (app)': 'Apps instaladas con Homebrew', 'App (actualizador propio)': 'Apps con actualizador propio (se abre la app)', 'Homebrew': 'Programas de terminal (Homebrew)' };
+const ICO = { 'macOS': 'ti-brand-apple', 'App Store': 'ti-building-store', 'Homebrew (app)': 'ti-apps', 'App (actualizador propio)': 'ti-refresh', 'Homebrew': 'ti-terminal-2' };
+const checks = [];
+const fuentes = [...new Set(L.map(u => u.fuente))].sort((a, b) => (ORDEN.indexOf(a) + 99) % 99 - (ORDEN.indexOf(b) + 99) % 99);
+fuentes.forEach(fu => {
+  const cab = el('div', 'display:flex;align-items:center;gap:6px;font-size:13px;color:var(--text-secondary);margin:1rem 0 6px');
+  const i = el('i'); i.className = 'ti ' + (ICO[fu] || 'ti-package'); i.setAttribute('aria-hidden', 'true'); i.style.fontSize = '16px';
+  cab.appendChild(i); cab.appendChild(document.createTextNode(TIT[fu] || fu)); $('grupos').appendChild(cab);
+  const caja = el('div', 'border:0.5px solid var(--border);border-radius:12px;padding:0 1rem');
+  L.filter(u => u.fuente === fu).forEach((u, k) => {
+    const l = el('label', 'display:flex;gap:10px;align-items:flex-start;padding:9px 0;font-size:14px;cursor:pointer' + (k ? ';border-top:0.5px solid var(--border)' : ''));
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = u.clase === 'RECOMENDADA'; cb.dataset.id = u.id; cb.dataset.nombre = u.nombre;
+    const t = el('div', 'flex:1;min-width:0');
+    const fila = el('div', 'display:flex;flex-wrap:wrap;gap:8px;align-items:baseline');
+    fila.appendChild(el('span', 'font-weight:500', u.nombre));
+    fila.appendChild(el('span', 'color:var(--text-secondary);font-size:13px;font-variant-numeric:tabular-nums', u.actual + ' → ' + u.nueva));
+    const rec = u.clase === 'RECOMENDADA';
+    fila.appendChild(el('span', 'font-size:12px;padding:1px 8px;border-radius:var(--radius);background:' + (rec ? 'var(--bg-success)' : 'var(--bg-warning)') + ';color:' + (rec ? 'var(--text-success)' : 'var(--text-warning)'), rec ? 'recomendada' : 'revisar antes'));
+    t.appendChild(fila);
+    if (u.nota) t.appendChild(el('div', 'font-size:12px;color:var(--text-secondary);margin-top:2px', u.nota));
+    l.appendChild(cb); l.appendChild(t); caja.appendChild(l); checks.push(cb);
+    cb.addEventListener('change', cuenta);
+  });
+  $('grupos').appendChild(caja);
+});
+if (!L.length) $('grupos').appendChild(el('div', 'font-size:14px;color:var(--text-secondary)', 'Todo al día: no hay actualizaciones pendientes.'));
+if ((D.solas || []).length) $('solas').textContent = 'Se actualizan solas al abrirlas: ' + D.solas.join(', ') + '.';
+function cuenta() { $('info').textContent = checks.filter(c => c.checked).length + ' marcadas'; }
+cuenta();
+const enviar = t => (typeof sendPrompt === 'function') ? sendPrompt(t) : ($('info').textContent = 'Escribe en el chat: ' + t);
+$('b-sel').onclick = () => {
+  const s = checks.filter(c => c.checked);
+  if (!s.length) { $('info').textContent = 'Marca al menos una, o elige Ninguna por ahora'; $('info').style.color = 'var(--text-danger)'; return; }
+  $('info').style.color = '';
+  enviar('Actualiza solo estas: ' + s.map(c => c.dataset.nombre + ' [' + c.dataset.id + ']').join(', ') + '.');
+};
+$('b-rec').onclick = () => enviar('Actualiza solo las recomendadas.');
+$('b-nada').onclick = () => enviar('No actualices nada por ahora.');
+</script>

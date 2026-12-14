@@ -1,0 +1,167 @@
+<h2 class="sr-only">Panel del escaneo de la Mac: puntuación de salud, disco, memoria, temperaturas, apps que más consumen, qué se puede limpiar y recomendaciones.</h2>
+<style>
+.lm-sec{font-size:13px;color:var(--text-secondary);margin:1.5rem 0 8px}
+.lm-row{display:grid;grid-template-columns:150px minmax(0,1fr) 130px;gap:10px;align-items:center;margin-bottom:8px;font-size:13px}
+.lm-track{height:12px;border-radius:4px;background:var(--bg-neutral);overflow:hidden;display:flex;gap:2px}
+.lm-ley{display:flex;flex-wrap:wrap;gap:14px;font-size:12px;color:var(--text-secondary);margin-top:6px}
+.lm-sw{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
+.lm-card{background:var(--bg-neutral);border-radius:var(--radius);padding:1rem}
+</style>
+<div style="display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center;padding:.5rem 0 0">
+  <svg id="anillo" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Puntuación de salud de la Mac">
+    <circle cx="70" cy="70" r="58" fill="none" style="stroke:var(--bg-neutral)" stroke-width="12"/>
+    <circle id="arco" cx="70" cy="70" r="58" fill="none" stroke="#0aac23" stroke-width="12" stroke-linecap="round" transform="rotate(-90 70 70)" stroke-dasharray="0 400"/>
+    <text id="pnum" x="70" y="78" text-anchor="middle" style="font-family:var(--font-voice);font-size:48px;fill:var(--text-primary);font-variant-numeric:tabular-nums lining-nums">–</text>
+    <text x="70" y="102" text-anchor="middle" style="font-size:12px;fill:var(--text-secondary)">de 100</text>
+  </svg>
+  <div>
+    <div id="estado" style="font-size:18px;font-weight:500;margin-bottom:10px"></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(110px,1fr));gap:10px">
+      <div class="lm-card"><div style="font-size:13px;color:var(--text-secondary)">Seguro</div><div id="k-seg" style="font-size:22px;font-weight:500">–</div></div>
+      <div class="lm-card"><div style="font-size:13px;color:var(--text-secondary)">Para revisar</div><div id="k-rev" style="font-size:22px;font-weight:500">–</div></div>
+      <div class="lm-card"><div style="font-size:13px;color:var(--text-secondary)">Disco libre</div><div id="k-lib" style="font-size:22px;font-weight:500">–</div></div>
+      <div class="lm-card"><div style="font-size:13px;color:var(--text-secondary)">Actualizaciones</div><div id="k-act" style="font-size:22px;font-weight:500">–</div></div>
+    </div>
+  </div>
+</div>
+<div class="lm-sec">Disco</div>
+<div id="disco" class="lm-track" style="height:14px"></div>
+<div id="disco-ley" class="lm-ley"></div>
+<div id="bloque-rec"></div>
+<div id="bloque-recursos"></div>
+<div class="lm-sec">Qué se puede limpiar, por módulo</div>
+<div id="barras"></div>
+<div class="lm-sec">Elige qué limpiar (nada se borra sin tu sí final)</div>
+<div id="opciones" style="border:0.5px solid var(--border);border-radius:12px;padding:.25rem 1rem;margin-bottom:1rem"></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+  <button id="b-seg">Solo lo seguro ↗</button>
+  <button id="b-sel">Seguro + lo que marqué ↗</button>
+  <button id="b-nada">Nada por ahora ↗</button>
+  <span id="total-sel" style="font-size:13px;color:var(--text-secondary)"></span>
+</div>
+<script>
+const D = __DATOS__;
+const C = { seg: '#00b894', rev: '#f2a600', dec: '#257de0', usado: '#b4b2a9', libre: '#e7e7e7',
+  apps: '#257de0', sis: '#6a4ce2', comp: '#f47230', cache: '#00b894', ok: '#0aac23', warn: '#fbb315', serio: '#f18a59', mal: '#dc3c3d' };
+const f = g => g >= 1 ? g.toFixed(1) + ' GB' : Math.round(g * 1024) + ' MB';
+const el = (t, s, txt) => { const e = document.createElement(t); if (s) e.style.cssText = s; if (txt != null) e.textContent = txt; return e; };
+const $ = id => document.getElementById(id);
+const sw = (c, txt) => { const s = el('span'); s.appendChild(el('span', 'background:' + c, null)).className = 'lm-sw'; s.appendChild(document.createTextNode(txt)); return s; };
+const sec = (padre, txt) => { const d = el('div', null, txt); d.className = 'lm-sec'; padre.appendChild(d); };
+const estadoDe = (v, a, r, inv) => inv ? (v <= r ? 'mal' : v <= a ? 'warn' : 'ok') : (v >= r ? 'mal' : v >= a ? 'warn' : 'ok');
+const ICON = { ok: 'ti-circle-check', warn: 'ti-alert-triangle', mal: 'ti-alert-octagon' };
+const TXT = { ok: 'bien', warn: 'atención', mal: 'revisar ya' };
+function medidor(padre, nombre, valor, max, texto, est) {
+  const fila = el('div'); fila.className = 'lm-row';
+  fila.appendChild(el('div', 'color:var(--text-primary)', nombre));
+  const t = el('div'); t.className = 'lm-track';
+  t.appendChild(el('div', 'background:' + C[est] + ';width:' + Math.max(1, Math.min(100, valor / max * 100)) + '%;border-radius:0 4px 4px 0'));
+  fila.appendChild(t);
+  const d = el('div', 'text-align:right;color:var(--text-secondary);white-space:nowrap');
+  const i = el('i'); i.className = 'ti ' + ICON[est]; i.setAttribute('aria-hidden', 'true'); i.style.cssText = 'color:' + C[est] + ';margin-right:4px;font-size:14px;vertical-align:-2px';
+  d.appendChild(i); d.appendChild(document.createTextNode(texto + ' · ' + TXT[est]));
+  fila.appendChild(d); padre.appendChild(fila);
+}
+const p = D.puntuacion ?? 0, est = p >= 80 ? 'ok' : p >= 60 ? 'warn' : 'mal';
+$('arco').setAttribute('stroke-dasharray', (p / 100 * 364.4).toFixed(1) + ' 400'); $('arco').setAttribute('stroke', C[est]);
+$('pnum').textContent = Math.round(p);
+$('estado').textContent = 'Salud de la Mac: ' + ({ bueno: 'buena', regular: 'regular', malo: 'mala' }[D.estado] || D.estado);
+$('k-seg').textContent = f(D.recuperable.seguro_gb);
+$('k-rev').textContent = f(D.recuperable.revisar_gb);
+$('k-lib').textContent = Math.round(D.disco.libre_gb) + ' GB · ' + Math.round(D.disco.libre_gb * 100 / D.disco.total_gb) + '%';
+$('k-act').textContent = D.actualizaciones ? D.actualizaciones.total : '–';
+const limp = D.recuperable.seguro_gb + D.recuperable.revisar_gb;
+[['Usado', D.disco.usado_gb - limp, C.usado], ['Seguro', D.recuperable.seguro_gb, C.seg], ['Revisar', D.recuperable.revisar_gb, C.rev], ['Libre', D.disco.libre_gb, C.libre]].forEach(([n, v, c]) => {
+  if (v <= 0) return;
+  $('disco').appendChild(el('div', 'background:' + c + ';flex:' + v + ' 0 0;min-width:3px'));
+  $('disco-ley').appendChild(sw(c, n + ' ' + f(v) + ' (' + Math.round(v * 100 / D.disco.total_gb) + '%)'));
+});
+const R = D.recursos;
+if (R) {
+  const b = $('bloque-recursos');
+  sec(b, 'Memoria RAM · ' + Math.round(R.ram_total) + ' GB');
+  const ram = el('div'); ram.className = 'lm-track'; ram.style.height = '14px'; b.appendChild(ram);
+  const ley = el('div'); ley.className = 'lm-ley'; b.appendChild(ley);
+  [['Apps', R.ram_apps, C.apps], ['Sistema', R.ram_sistema, C.sis], ['Comprimida', R.ram_comprimida, C.comp], ['Caché de archivos', R.ram_cache, C.cache], ['Libre', R.ram_libre, C.libre]].forEach(([n, v, c]) => {
+    if (v <= 0) return; ram.appendChild(el('div', 'background:' + c + ';flex:' + v + ' 0 0;min-width:3px'));
+    ley.appendChild(sw(c, n + ' ' + v.toFixed(1) + ' GB (' + Math.round(v * 100 / R.ram_total) + '%)'));
+  });
+  sec(b, 'Recursos y temperaturas');
+  if (R.cpu_uso >= 0) medidor(b, 'CPU en uso', R.cpu_uso, 100, Math.round(R.cpu_uso) + '%', estadoDe(R.cpu_uso, 50, 85));
+  medidor(b, 'Presión de memoria', R.ram_presion >= 4 ? 100 : R.ram_presion >= 2 ? 66 : 25, 100, R.ram_presion >= 4 ? 'crítica' : R.ram_presion >= 2 ? 'alta' : 'normal', R.ram_presion >= 4 ? 'mal' : R.ram_presion >= 2 ? 'warn' : 'ok');
+  if (R.swap >= 0) medidor(b, 'Swap (RAM en disco)', R.swap, Math.max(R.ram_total, R.swap), R.swap.toFixed(1) + ' GB', estadoDe(R.swap, 2, 8));
+  if (R.temp_chip_max >= 0) medidor(b, 'Temperatura chip', R.temp_chip_max, 110, Math.round(R.temp_chip_max) + ' °C', estadoDe(R.temp_chip_max, 85, 100));
+  if (R.temp_ssd >= 0) medidor(b, 'Temperatura SSD', R.temp_ssd, 90, Math.round(R.temp_ssd) + ' °C', estadoDe(R.temp_ssd, 60, 70));
+  if (R.temp_bateria >= 0) medidor(b, 'Temperatura batería', R.temp_bateria, 60, Math.round(R.temp_bateria) + ' °C', estadoDe(R.temp_bateria, 38, 42));
+  if (R.bateria_salud >= 0) medidor(b, 'Salud de batería', R.bateria_salud, 100, Math.round(R.bateria_salud) + '% · ' + R.bateria_ciclos + ' ciclos', estadoDe(R.bateria_salud, 85, 80, true));
+  if (R.dias_encendida >= 0) medidor(b, 'Días sin reiniciar', R.dias_encendida, Math.max(14, R.dias_encendida), R.dias_encendida + ' días', estadoDe(R.dias_encendida, 7, 14));
+  if (D.apps && D.apps.length) {
+    sec(b, 'Apps que más memoria usan (sumando sus procesos)');
+    const mx = Math.max(...D.apps.map(a => a.ram_mb), 1);
+    D.apps.slice(0, 6).forEach(a => {
+      const fila = el('div'); fila.className = 'lm-row';
+      fila.appendChild(el('div', 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', a.nombre));
+      const t = el('div'); t.className = 'lm-track'; t.style.background = 'transparent';
+      t.appendChild(el('div', 'background:' + C.apps + ';width:' + (a.ram_mb / mx * 100) + '%;border-radius:0 4px 4px 0'));
+      fila.appendChild(t);
+      fila.appendChild(el('div', 'text-align:right;color:var(--text-secondary)', (a.ram_mb >= 1024 ? (a.ram_mb / 1024).toFixed(1) + ' GB' : a.ram_mb + ' MB') + ' · CPU ' + Math.round(a.cpu) + '%'));
+      b.appendChild(fila);
+    });
+  }
+}
+if (D.recomendaciones && D.recomendaciones.length) {
+  const b = $('bloque-rec'); sec(b, 'Lo más importante para optimizar');
+  const lista = el('div', 'border:0.5px solid var(--border);border-radius:12px;padding:.25rem 1rem');
+  const PI = { 1: ['ti-alert-octagon', C.mal, 'alta'], 2: ['ti-alert-triangle', C.warn, 'media'], 3: ['ti-info-circle', C.dec, 'baja'] };
+  D.recomendaciones.slice(0, 6).forEach((r, i) => {
+    const fila = el('div', 'display:flex;gap:10px;padding:8px 0;font-size:14px;line-height:1.5' + (i ? ';border-top:0.5px solid var(--border)' : ''));
+    const ic = el('i'); ic.className = 'ti ' + PI[r.prioridad][0]; ic.setAttribute('aria-label', 'prioridad ' + PI[r.prioridad][2]); ic.style.cssText = 'color:' + PI[r.prioridad][1] + ';font-size:18px;margin-top:1px';
+    const t = el('div', 'flex:1;min-width:0');
+    t.appendChild(el('span', 'color:var(--text-secondary);font-size:12px;margin-right:6px', r.categoria));
+    t.appendChild(document.createTextNode(r.texto));
+    fila.appendChild(ic); fila.appendChild(t); lista.appendChild(fila);
+  });
+  b.appendChild(lista);
+}
+const mods = D.modulos.filter(m => m.seguro_gb + m.revisar_gb > 0);
+const max = Math.max(...mods.map(m => m.seguro_gb + m.revisar_gb), 0.001);
+const total = mods.reduce((a, m) => a + m.seguro_gb + m.revisar_gb, 0) || 1;
+mods.forEach(m => {
+  const fila = el('div'); fila.className = 'lm-row';
+  fila.appendChild(el('div', 'color:var(--text-primary)', m.nombre));
+  const pista = el('div', 'display:flex;gap:2px;height:12px');
+  const rc = m.id === 'grandes' ? C.dec : C.rev;
+  if (m.seguro_gb > 0) pista.appendChild(el('div', 'background:' + C.seg + ';width:' + (m.seguro_gb / max * 100) + '%;border-radius:0 4px 4px 0'));
+  if (m.revisar_gb > 0) pista.appendChild(el('div', 'background:' + rc + ';width:' + (m.revisar_gb / max * 100) + '%;border-radius:0 4px 4px 0;background-image:repeating-linear-gradient(45deg,transparent 0 3px,rgba(255,255,255,.35) 3px 5px)'));
+  fila.appendChild(pista);
+  fila.appendChild(el('div', 'text-align:right;color:var(--text-secondary)', f(m.seguro_gb + m.revisar_gb) + ' · ' + Math.round((m.seguro_gb + m.revisar_gb) * 100 / total) + '%'));
+  $('barras').appendChild(fila);
+});
+const lb = el('div'); lb.className = 'lm-ley';
+[['Seguro (liso)', C.seg], ['Revisar (rayado)', C.rev], ['Solo tú decides (rayado)', C.dec]].forEach(([n, c]) => lb.appendChild(sw(c, n)));
+$('barras').appendChild(lb);
+const checks = [];
+mods.forEach(m => {
+  [['SEGURO', m.seguro_gb], ['REVISAR', m.revisar_gb]].forEach(([cl, g]) => {
+    if (g <= 0) return;
+    const l = el('label', 'display:flex;gap:10px;align-items:flex-start;padding:8px 0;border-bottom:0.5px solid var(--border);font-size:14px;cursor:pointer');
+    const cb = el('input'); cb.type = 'checkbox'; cb.checked = cl === 'SEGURO'; cb.dataset.mod = m.id; cb.dataset.cl = cl; cb.dataset.gb = g;
+    const t = el('div', 'flex:1;min-width:0');
+    t.appendChild(el('div', '', m.nombre + ' · ' + (cl === 'SEGURO' ? 'seguro' : m.id === 'grandes' ? 'solo tú decides' : 'revisar') + ' · ' + f(g)));
+    const top = (m.top || []).filter(x => x.clase === cl).slice(0, 3).map(x => x.ruta.split('/').pop() + ' (' + f(x.gb) + ')').join(', ');
+    if (top) t.appendChild(el('div', 'font-size:12px;color:var(--text-secondary);overflow:hidden;text-overflow:ellipsis;white-space:nowrap', top));
+    l.appendChild(cb); l.appendChild(t); $('opciones').appendChild(l); checks.push(cb);
+    cb.addEventListener('change', suma);
+  });
+});
+if (!checks.length) $('opciones').appendChild(el('div', 'padding:8px 0;font-size:14px;color:var(--text-secondary)', 'Este escaneo no buscó archivos para limpiar.'));
+function suma() { const g = checks.filter(c => c.checked).reduce((a, c) => a + parseFloat(c.dataset.gb), 0); $('total-sel').textContent = 'Marcado: ' + f(g); }
+suma();
+const enviar = t => (typeof sendPrompt === 'function') ? sendPrompt(t) : ($('total-sel').textContent = 'Escribe en el chat: ' + t);
+$('b-seg').onclick = () => enviar('Limpieza: solo lo SEGURO. Muéstrame la lista exacta antes de borrar.');
+$('b-nada').onclick = () => enviar('Nada por ahora, no limpies nada.');
+$('b-sel').onclick = () => {
+  const s = checks.filter(c => c.checked).map(c => c.dataset.mod + ':' + c.dataset.cl);
+  enviar(s.length ? 'Limpieza: SEGURO + lo que marqué → ' + s.join(', ') + '. Muéstrame la lista exacta antes de borrar.' : 'Nada por ahora, no limpies nada.');
+};
+</script>

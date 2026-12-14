@@ -1,0 +1,86 @@
+<h2 class="sr-only">Resultado de la limpieza y las actualizaciones: espacio liberado, espacio libre antes y después, lo liberado por módulo y la salud de la Mac.</h2>
+<style>
+.lm-sec{font-size:13px;color:var(--text-secondary);margin:1.5rem 0 8px}
+.lm-row{display:grid;grid-template-columns:150px minmax(0,1fr) 110px;gap:10px;align-items:center;margin-bottom:8px;font-size:13px}
+.lm-sw{width:10px;height:10px;border-radius:2px;display:inline-block;margin-right:4px;vertical-align:-1px}
+</style>
+<div style="display:grid;grid-template-columns:minmax(0,1fr) 150px;gap:20px;align-items:center;padding-top:.5rem">
+  <div>
+    <div style="font-size:13px;color:var(--text-secondary)">Espacio recuperado</div>
+    <div id="hero" style="font-family:var(--font-voice);font-size:56px;line-height:1.1;font-variant-numeric:tabular-nums lining-nums">–</div>
+    <div id="hero-sub" style="font-size:14px;color:var(--text-secondary);margin-top:4px"></div>
+  </div>
+  <svg id="anillo" viewBox="0 0 140 140" width="140" height="140" role="img" aria-label="Puntuación de salud de la Mac después">
+    <circle cx="70" cy="70" r="58" fill="none" style="stroke:var(--bg-neutral)" stroke-width="12"/>
+    <circle id="arco" cx="70" cy="70" r="58" fill="none" stroke="#0aac23" stroke-width="12" stroke-linecap="round" transform="rotate(-90 70 70)" stroke-dasharray="0 400"/>
+    <text id="pnum" x="70" y="76" text-anchor="middle" style="font-family:var(--font-voice);font-size:44px;fill:var(--text-primary)">–</text>
+    <text id="psub" x="70" y="100" text-anchor="middle" style="font-size:12px;fill:var(--text-secondary)">salud</text>
+  </svg>
+</div>
+<div id="tarjetas" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(120px,1fr));gap:10px;margin-top:1rem"></div>
+<div id="bloque-disco"></div>
+<div id="bloque-mod"></div>
+<div id="bloque-act"></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;margin-top:1.25rem">
+  <button id="b-deshacer">Ver qué se puede deshacer ↗</button>
+  <button id="b-semanal">Activar el escaneo semanal ↗</button>
+</div>
+<script>
+const F = __FINAL__;
+const A = __ACTUALIZACIONES_HECHAS__;
+const S = __SALUD__;
+const C = { libre: '#00b894', antes: '#b4b2a9', mod: '#257de0', ok: '#0aac23', warn: '#fbb315', mal: '#dc3c3d' };
+const el = (t, s, txt) => { const e = document.createElement(t); if (s) e.style.cssText = s; if (txt != null) e.textContent = txt; return e; };
+const $ = id => document.getElementById(id);
+const f = g => g >= 1 ? g.toFixed(1) + ' GB' : Math.round(g * 1024) + ' MB';
+const sec = (padre, txt) => { const d = el('div', null, txt); d.className = 'lm-sec'; padre.appendChild(d); };
+function tarjeta(n, v) { const c = el('div', 'background:var(--bg-neutral);border-radius:var(--radius);padding:1rem'); c.appendChild(el('div', 'font-size:13px;color:var(--text-secondary)', n)); c.appendChild(el('div', 'font-size:22px;font-weight:500', v)); $('tarjetas').appendChild(c); }
+function barra(padre, nombre, v, max, texto, color) {
+  const fila = el('div'); fila.className = 'lm-row';
+  fila.appendChild(el('div', 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap', nombre));
+  const t = el('div', 'height:14px;display:flex');
+  t.appendChild(el('div', 'background:' + color + ';width:' + Math.max(0.5, v / max * 100) + '%;border-radius:0 4px 4px 0'));
+  fila.appendChild(t); fila.appendChild(el('div', 'text-align:right;color:var(--text-secondary);font-variant-numeric:tabular-nums', texto)); padre.appendChild(fila);
+}
+if (F) {
+  const lib = Math.max(0, F.libre_despues_gb - F.libre_antes_gb);
+  $('hero').textContent = f(lib);
+  $('hero-sub').textContent = F.papelera_gb > 0 ? 'y ' + f(F.papelera_gb) + ' más en la Papelera (se liberan al vaciarla)' : 'medido en el disco, antes y después';
+  tarjeta('Elementos limpiados', F.hechos); tarjeta('A la Papelera', f(F.papelera_gb)); tarjeta('Omitidos por seguridad', F.omitidos); tarjeta('Errores', F.errores);
+  const b = $('bloque-disco'); sec(b, 'Espacio libre en el disco');
+  const mx = Math.max(F.libre_despues_gb, F.libre_antes_gb);
+  barra(b, 'Antes', F.libre_antes_gb, mx, f(F.libre_antes_gb), C.antes);
+  barra(b, 'Después', F.libre_despues_gb, mx, f(F.libre_despues_gb) + ' · ' + Math.round(F.libre_despues_gb * 100 / F.disco_total_gb) + '%', C.libre);
+  const pm = (F.por_modulo || []).filter(m => m.gb > 0);
+  if (pm.length) {
+    const b2 = $('bloque-mod'); sec(b2, 'Liberado por módulo');
+    const m2 = Math.max(...pm.map(m => m.gb)); const tot = pm.reduce((a, m) => a + m.gb, 0) || 1;
+    pm.sort((a, b) => b.gb - a.gb).forEach(m => barra(b2, m.nombre, m.gb, m2, f(m.gb) + ' · ' + Math.round(m.gb * 100 / tot) + '%', C.mod));
+  }
+} else { $('hero').textContent = '0 GB'; $('hero-sub').textContent = 'Esta vez no se limpió nada.'; }
+if (S && S.despues != null) {
+  const p = S.despues, est = p >= 80 ? 'ok' : p >= 60 ? 'warn' : 'mal';
+  $('arco').setAttribute('stroke-dasharray', (p / 100 * 364.4).toFixed(1) + ' 400'); $('arco').setAttribute('stroke', C[est]);
+  $('pnum').textContent = Math.round(p);
+  $('psub').textContent = S.antes != null ? 'antes ' + Math.round(S.antes) : 'salud';
+} else $('anillo').style.display = 'none';
+if (A && A.resultados && A.resultados.length) {
+  const b = $('bloque-act'); sec(b, 'Actualizaciones');
+  const caja = el('div', 'border:0.5px solid var(--border);border-radius:12px;padding:0 1rem');
+  const E = { ACTUALIZADO: ['ti-circle-check', C.ok, 'actualizada'], ABIERTO: ['ti-external-link', '#257de0', 'termina tú'], SIMULADO: ['ti-player-play', '#888780', 'simulada'],
+    'PIDE CONTRASEÑA': ['ti-lock', C.warn, 'necesita tu contraseña'], 'FALLÓ': ['ti-alert-octagon', C.mal, 'falló'], RECHAZADO: ['ti-ban', C.mal, 'rechazada'] };
+  A.resultados.forEach((r, k) => {
+    const e = E[r.resultado] || ['ti-point', '#888780', r.resultado.toLowerCase()];
+    const fila = el('div', 'display:flex;gap:10px;align-items:flex-start;padding:9px 0;font-size:14px' + (k ? ';border-top:0.5px solid var(--border)' : ''));
+    const i = el('i'); i.className = 'ti ' + e[0]; i.setAttribute('aria-hidden', 'true'); i.style.cssText = 'color:' + e[1] + ';font-size:18px;margin-top:1px';
+    const t = el('div', 'flex:1;min-width:0');
+    const l1 = el('div'); l1.appendChild(el('span', 'font-weight:500', r.nombre)); l1.appendChild(el('span', 'color:var(--text-secondary);font-size:13px;margin-left:8px', (r.de || '') + (r.a ? ' → ' + r.a : '') + ' · ' + e[2]));
+    t.appendChild(l1); if (r.detalle) t.appendChild(el('div', 'font-size:12px;color:var(--text-secondary)', r.detalle));
+    fila.appendChild(i); fila.appendChild(t); caja.appendChild(fila);
+  });
+  b.appendChild(caja);
+}
+const enviar = t => (typeof sendPrompt === 'function') ? sendPrompt(t) : null;
+$('b-deshacer').onclick = () => enviar('Muéstrame qué se puede deshacer de esta limpieza.');
+$('b-semanal').onclick = () => enviar('Activa el escaneo semanal (solo avisa, no borra).');
+</script>
