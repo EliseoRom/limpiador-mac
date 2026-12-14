@@ -111,7 +111,8 @@ END{
 
   swap=qn("ram","swap_gb"); pres=qn("ram","presion")
   top_ram=""; for (i=1;i<=np && i<=3;i++) top_ram=top_ram (i>1?", ":"") PN[i] " (" sprintf("%.1f GB", PR[i]/1024) ")"
-  if (swap>=8 || pres==4) { pts-=15; rec(1,"Memoria",sprintf("La memoria no alcanza: hay %.1f GB pasados al disco (swap) y la presión es %s. Cierra lo que no uses —lo que más ocupa: %s— y reinicia.", swap, (pres==4?"crítica":pres==2?"alta":"normal"), top_ram)) }
+  if (swap>=8 && pres<2) { pts-=8; rec(2,"Memoria",sprintf("Hay %.1f GB de memoria pasada al disco (swap): en algún momento la RAM no alcanzó, aunque ahora la presión es normal. Reiniciar la vacía; si vuelve a crecer, cierra lo que más ocupa: %s.", swap, top_ram)) }
+  else if (swap>=8 || pres==4) { pts-=15; rec(1,"Memoria",sprintf("La memoria no alcanza: hay %.1f GB pasados al disco (swap) y la presión es %s. Cierra lo que no uses —lo que más ocupa: %s— y reinicia.", swap, (pres==4?"crítica":pres==2?"alta":"normal"), top_ram)) }
   else if (swap>=2 || pres==2) { pts-=8; rec(2,"Memoria",sprintf("La Mac está usando %.1f GB de disco como memoria (swap). Cierra apps y pestañas que no uses; lo que más ocupa: %s.", swap, top_ram)) }
   for (i=1;i<=np;i++){
     if (PR[i]>=3072 && navegador(PN[i])) rec(2,"Memoria",sprintf("%s usa %.1f GB entre %d procesos: cierra pestañas que no uses y activa Ajustes > Rendimiento > Ahorro de memoria del navegador.", PN[i], PR[i]/1024, PK[i]))
